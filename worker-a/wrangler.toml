@@ -1,0 +1,48 @@
+name = "banner-v3"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# -------------------------------------------------------------------
+# vars（明文，可进版本库）—— 以下均为占位值，部署前替换
+# -------------------------------------------------------------------
+[vars]
+# Worker B 的域名。注意：BotFather 的 Login Widget Allowed URLs
+# 必须填这个域名（不是 worker-a 的），因为登录组件由 Worker B 的页面加载
+WORKER_B_URL = "https://forgiver.luedong.indevs.in"
+# 群 id 白名单，只对这些群发链接
+# 分隔：逗号 / 空格 / 换行均可，也允许 # 开头的注释行
+ALLOWED_CHAT_IDS = """
+-1003038153705
+-1004380017201
+-1001517821953
+"""
+# 链接有效期（秒），默认 900 = 15 分钟
+VERIFY_TTL_SECONDS = "900"
+# 非白名单群自动退群。
+# 不设置 = 开启；设成 "false" 关闭。
+# 注意：开启后「把 bot 拉进新群」的顺序变成 —— 先把群 id 加进上面
+# 的 ALLOWED_CHAT_IDS 并重新部署，再邀请 bot。顺序反了 bot 会秒退。
+AUTO_LEAVE_UNSUPPORTED = "true"
+
+# -------------------------------------------------------------------
+# secrets（绝不进版本库，逐个 wrangler secret put）
+#   BOT_TOKEN             <- @BotFather
+#   TG_WEBHOOK_SECRET     <- openssl rand -hex 32
+#   SIGN_PRIVATE_KEY_B64  <- openssl 生成的 PKCS8 DER 的 base64url
+#
+# 注意：BOT_TOKEN 与 Worker B 是同一个 bot 的同一个 token。
+# 但 webhook 只能指向其中一个 —— 必须是本 worker。
+# 千万不要给 Worker B 也调 setWebhook，后设的会覆盖前面的。
+# -------------------------------------------------------------------
+
+# -------------------------------------------------------------------
+# Workers Logs（observability）
+#
+# 默认是关的！关着的时候 wrangler tail 只能实时看，事后查不到任何历史日志 ——
+# 「用户反馈有问题」时完全没法回溯。打开后 console.log/error 会被保留，
+# 可在面板 Workers Logs 或 API 里按时间查询。
+# 注意：日志会记录请求元数据，本 worker 不打日志输出 token/密钥。
+# -------------------------------------------------------------------
+[observability]
+enabled = true

@@ -1,0 +1,57 @@
+name = "forgiver-v3"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# -------------------------------------------------------------------
+# 自定义域名 —— 必须在自己的 zone 里，否则套不上 zone 级安全功能
+#
+# 为什么需要它：*.workers.dev 是 Cloudflare 自己的域名，不是一个 zone，
+# 因此 WAF / 限流 / Security Level（含 Under Attack Mode「5秒盾」）
+# 全都套不上去。绑了自定义域名之后，请求会先过 zone 的安全栈再进 Worker，
+# 被 challenge 拦下的请求不会触发 Worker 调用 —— 真正省额度。
+#
+# custom_domain = true 让 wrangler 自动建 DNS 记录 + 签发证书，不用手工配。
+# 前提：luedong.indevs.in 这个 zone 必须在本账号下。
+# -------------------------------------------------------------------
+routes = [
+  { pattern = "forgiver.luedong.indevs.in", custom_domain = true }
+]
+
+# -------------------------------------------------------------------
+# vars（明文，可进版本库）—— 以下均为占位值，部署前替换
+# -------------------------------------------------------------------
+[vars]
+# Turnstile 站点 key，Cloudflare Dashboard -> Turnstile -> Add widget
+TURNSTILE_SITE_KEY = "0x4AAAAAAFLGCarnZYCfA9Gj"
+# 由第 2 步的签名密钥对导出，只有本 worker 需要（A 只签名、不验签）
+SIGN_PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEqJ4qpxOGd93fBTlndnh-499fyeo5NXgHb8iV22GUTFcf134xQIfRTEhlWz3T4y53lwr3kXR7T6XQOoLpIOjCGA"
+# 必须与 Worker A 的 ALLOWED_CHAT_IDS 集合相同（顺序和分隔方式不限）
+ALLOWED_CHAT_IDS = """
+-1003038153705
+-1004380017201
+-1001517821953
+"""
+# 必须是实际发 ephemeral 消息的那个 bot —— 用户登录时看到的名字
+# 与群里那条私密消息的发送者一致，授权意愿更高
+BOT_USERNAME = "crazypeace_antispam_test_1_bot"
+# Telegram 登录数据 auth_date 的最大允许年龄（秒），默认 600 = 10 分钟
+LOGIN_MAX_AGE_SECONDS = "600"
+# 限流：同一 userId 在窗口内最多 N 次
+RATE_LIMIT_WINDOW_SECONDS = "60"
+RATE_LIMIT_MAX = "3"
+
+# -------------------------------------------------------------------
+# secrets（绝不进版本库，逐个 wrangler secret put）
+#   BOT_TOKEN         <- @BotFather，与 Worker A 是同一个 bot 的同一个 token
+#   TURNSTILE_SECRET  <- Turnstile widget 创建后显示的 Secret key
+#
+# 本 worker 不设 webhook（一个 bot 只能设一个，已指向 Worker A）。
+# 因此本 worker 不接收任何 update，只调 restrictChatMember。
+# -------------------------------------------------------------------
+
+# -------------------------------------------------------------------
+# Workers Logs：默认关闭，关着的时候事后查不到任何历史日志
+# -------------------------------------------------------------------
+[observability]
+enabled = true
