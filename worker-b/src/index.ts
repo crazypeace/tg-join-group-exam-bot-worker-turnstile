@@ -546,14 +546,28 @@ async function onTgAuth(user) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ t: T, ts: tsToken, tg: user })
     });
-    const d = await r.json().catch(function () { return {}; });
+    // 响应不是 JSON 就说明请求根本没到 Worker —— 典型情况是被 Cloudflare 的
+    // 挑战页拦下了（换 IP / 换浏览器指纹会让已通过的盾失效）。这时必须给出
+    // 与业务失败不同的提示，否则用户只会说「点了没反应」，无从排查。
+    let d = {};
+    let notJson = false;
+    try {
+      d = await r.json();
+    } catch (e) {
+      notJson = true;
+    }
 
     if (d.ok) {
       setMsg('✅ 验证成功，请回到群组发言。', 'ok');
       return;
     }
-    // 硬失败：任何一步不过都不放行
-    setMsg('❌ ' + (d.error || '验证失败'), 'err');
+    if (notJson) {
+      setMsg('❌ 请求被安全验证拦下了（换了网络或浏览器会出现这种情况）。'
+        + '请刷新本页面重试。', 'err');
+    } else {
+      // 硬失败：任何一步不过都不放行
+      setMsg('❌ ' + (d.error || '验证失败'), 'err');
+    }
     busy = false;
     window.turnstile && window.turnstile.reset('#ts-widget');
     showStep('s1');
@@ -573,12 +587,20 @@ async function onTgAuth(user) {
  * ------------------------------------------------------------------ */
 
 async function handleVerify(env: Env, request: Request): Promise<Response> {
+  const rec: Record<string, unknown> = { ev: "verify" };
+  const fail = (step2: string, error: string, extra: Record<string, unknown> = {}, status = 400) => {
+    console.log("verify", JSON.stringify({ ...rec, ok: false, step: step2, error, ...extra, status }));
+    return json({ ok: false, error }, status);
+  };
+
   let body: any;
   try {
     body = await request.json();
   } catch {
-    return json({ ok: false, error: "请求格式无效" }, 400);
+    return fail("parse", "请求格式无效");
   }
+  rec.has_ts = typeof body?.ts === "string" && body.ts.length > 0;
+  rec.has_tg = Boolean(body?.tg && typeof body.tg === "object");
 
   // 顺序按设计固定：Turnstile → Telegram 登录 → 验签。
   // 硬失败：任一步不过都拒绝，不降级、不放行。
@@ -586,37 +608,41 @@ async function handleVerify(env: Env, request: Request): Promise<Response> {
   // --- 1. Turnstile ---
   const ip = request.headers.get("cf-connecting-ip");
   const tsOk = await verifyTurnstile(env, body?.ts, ip);
-  if (!tsOk) return json({ ok: false, error: "人机验证未通过，请刷新页面重试" }, 400);
+  if (!tsOk) return fail("turnstile", "人机验证未通过，请刷新页面重试");
 
-  // --- 2. Telegram 登录（校验数据真实性与新鲜度，暂不比对 id）---
+  // --- 2. Telegram 登录（校验数据真实性与新鲜度，暂不比对 id） ---
   const login = await verifyTelegramLogin(env, body?.tg);
-  if (!login.ok) return json({ ok: false, error: login.reason }, 400);
+  if (!login.ok) return fail("telegram_login", login.reason);
+  rec.login_id = login.id;
 
   // --- 3. 验签 + exp + 群白名单 ---
   const step = await verifyToken(env, body?.t);
-  if (!step.ok) return json({ ok: false, error: step.reason }, 400);
+  if (!step.ok) return fail("token", step.reason);
 
   const chatId = step.payload.c;
   const userId = step.payload.u;
+  rec.chat_id = chatId;
+  rec.user_id = userId;
 
   if (!allowedChats(env).has(String(chatId))) {
-    return json({ ok: false, error: "链接不属于受支持的群组" }, 400);
+    return fail("whitelist", "链接不属于受支持的群组");
   }
 
   // --- 4. 登录账号必须就是链接指向的那个人 ---
   if (login.id !== userId) {
-    return json({ ok: false, error: "登录账号与链接不匹配" }, 400);
+    return fail("identity", "登录账号与链接不匹配");
   }
 
   // --- 5. 限流 ---
   if (rateLimited(env, chatId, userId)) {
-    return json({ ok: false, error: "操作过于频繁，请稍后再试" }, 429);
+    return fail("rate_limit", "操作过于频繁，请稍后再试", {}, 429);
   }
 
   // --- 6. 解禁 ---
   const ok = await unmute(env, chatId, userId);
-  if (!ok) return json({ ok: false, error: "操作失败，请稍后再试或联系群管理员" }, 500);
+  if (!ok) return fail("unmute", "操作失败，请稍后再试或联系群管理员", {}, 500);
 
+  console.log("verify", JSON.stringify({ ...rec, ok: true, step: "done", status: 200 }));
   return json({ ok: true });
 }
 

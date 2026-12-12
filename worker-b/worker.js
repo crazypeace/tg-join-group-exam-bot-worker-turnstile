@@ -405,14 +405,28 @@ async function onTgAuth(user) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ t: T, ts: tsToken, tg: user })
     });
-    const d = await r.json().catch(function () { return {}; });
+    // \u54CD\u5E94\u4E0D\u662F JSON \u5C31\u8BF4\u660E\u8BF7\u6C42\u6839\u672C\u6CA1\u5230 Worker \u2014\u2014 \u5178\u578B\u60C5\u51B5\u662F\u88AB Cloudflare \u7684
+    // \u6311\u6218\u9875\u62E6\u4E0B\u4E86\uFF08\u6362 IP / \u6362\u6D4F\u89C8\u5668\u6307\u7EB9\u4F1A\u8BA9\u5DF2\u901A\u8FC7\u7684\u76FE\u5931\u6548\uFF09\u3002\u8FD9\u65F6\u5FC5\u987B\u7ED9\u51FA
+    // \u4E0E\u4E1A\u52A1\u5931\u8D25\u4E0D\u540C\u7684\u63D0\u793A\uFF0C\u5426\u5219\u7528\u6237\u53EA\u4F1A\u8BF4\u300C\u70B9\u4E86\u6CA1\u53CD\u5E94\u300D\uFF0C\u65E0\u4ECE\u6392\u67E5\u3002
+    let d = {};
+    let notJson = false;
+    try {
+      d = await r.json();
+    } catch (e) {
+      notJson = true;
+    }
 
     if (d.ok) {
       setMsg('\u2705 \u9A8C\u8BC1\u6210\u529F\uFF0C\u8BF7\u56DE\u5230\u7FA4\u7EC4\u53D1\u8A00\u3002', 'ok');
       return;
     }
-    // \u786C\u5931\u8D25\uFF1A\u4EFB\u4F55\u4E00\u6B65\u4E0D\u8FC7\u90FD\u4E0D\u653E\u884C
-    setMsg('\u274C ' + (d.error || '\u9A8C\u8BC1\u5931\u8D25'), 'err');
+    if (notJson) {
+      setMsg('\u274C \u8BF7\u6C42\u88AB\u5B89\u5168\u9A8C\u8BC1\u62E6\u4E0B\u4E86\uFF08\u6362\u4E86\u7F51\u7EDC\u6216\u6D4F\u89C8\u5668\u4F1A\u51FA\u73B0\u8FD9\u79CD\u60C5\u51B5\uFF09\u3002'
+        + '\u8BF7\u5237\u65B0\u672C\u9875\u9762\u91CD\u8BD5\u3002', 'err');
+    } else {
+      // \u786C\u5931\u8D25\uFF1A\u4EFB\u4F55\u4E00\u6B65\u4E0D\u8FC7\u90FD\u4E0D\u653E\u884C
+      setMsg('\u274C ' + (d.error || '\u9A8C\u8BC1\u5931\u8D25'), 'err');
+    }
     busy = false;
     window.turnstile && window.turnstile.reset('#ts-widget');
     showStep('s1');
@@ -428,32 +442,43 @@ async function onTgAuth(user) {
 }
 __name(html, "html");
 async function handleVerify(env, request) {
+  const rec = { ev: "verify" };
+  const fail = /* @__PURE__ */ __name((step2, error, extra = {}, status = 400) => {
+    console.log("verify", JSON.stringify({ ...rec, ok: false, step: step2, error, ...extra, status }));
+    return json({ ok: false, error }, status);
+  }, "fail");
   let body;
   try {
     body = await request.json();
   } catch {
-    return json({ ok: false, error: "\u8BF7\u6C42\u683C\u5F0F\u65E0\u6548" }, 400);
+    return fail("parse", "\u8BF7\u6C42\u683C\u5F0F\u65E0\u6548");
   }
+  rec.has_ts = typeof body?.ts === "string" && body.ts.length > 0;
+  rec.has_tg = Boolean(body?.tg && typeof body.tg === "object");
   const ip = request.headers.get("cf-connecting-ip");
   const tsOk = await verifyTurnstile(env, body?.ts, ip);
-  if (!tsOk) return json({ ok: false, error: "\u4EBA\u673A\u9A8C\u8BC1\u672A\u901A\u8FC7\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5" }, 400);
+  if (!tsOk) return fail("turnstile", "\u4EBA\u673A\u9A8C\u8BC1\u672A\u901A\u8FC7\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5");
   const login = await verifyTelegramLogin(env, body?.tg);
-  if (!login.ok) return json({ ok: false, error: login.reason }, 400);
+  if (!login.ok) return fail("telegram_login", login.reason);
+  rec.login_id = login.id;
   const step = await verifyToken(env, body?.t);
-  if (!step.ok) return json({ ok: false, error: step.reason }, 400);
+  if (!step.ok) return fail("token", step.reason);
   const chatId = step.payload.c;
   const userId = step.payload.u;
+  rec.chat_id = chatId;
+  rec.user_id = userId;
   if (!allowedChats(env).has(String(chatId))) {
-    return json({ ok: false, error: "\u94FE\u63A5\u4E0D\u5C5E\u4E8E\u53D7\u652F\u6301\u7684\u7FA4\u7EC4" }, 400);
+    return fail("whitelist", "\u94FE\u63A5\u4E0D\u5C5E\u4E8E\u53D7\u652F\u6301\u7684\u7FA4\u7EC4");
   }
   if (login.id !== userId) {
-    return json({ ok: false, error: "\u767B\u5F55\u8D26\u53F7\u4E0E\u94FE\u63A5\u4E0D\u5339\u914D" }, 400);
+    return fail("identity", "\u767B\u5F55\u8D26\u53F7\u4E0E\u94FE\u63A5\u4E0D\u5339\u914D");
   }
   if (rateLimited(env, chatId, userId)) {
-    return json({ ok: false, error: "\u64CD\u4F5C\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" }, 429);
+    return fail("rate_limit", "\u64CD\u4F5C\u8FC7\u4E8E\u9891\u7E41\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5", {}, 429);
   }
   const ok = await unmute(env, chatId, userId);
-  if (!ok) return json({ ok: false, error: "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u6216\u8054\u7CFB\u7FA4\u7BA1\u7406\u5458" }, 500);
+  if (!ok) return fail("unmute", "\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u6216\u8054\u7CFB\u7FA4\u7BA1\u7406\u5458", {}, 500);
+  console.log("verify", JSON.stringify({ ...rec, ok: true, step: "done", status: 200 }));
   return json({ ok: true });
 }
 __name(handleVerify, "handleVerify");
