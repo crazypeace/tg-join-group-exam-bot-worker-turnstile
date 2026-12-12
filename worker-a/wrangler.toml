@@ -2,6 +2,7 @@ name = "banner-v3"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
 workers_dev = true
+preview_urls = false
 
 # -------------------------------------------------------------------
 # vars（明文，可进版本库）—— 以下均为占位值，部署前替换
@@ -24,6 +25,9 @@ VERIFY_TTL_SECONDS = "900"
 # 注意：开启后「把 bot 拉进新群」的顺序变成 —— 先把群 id 加进上面
 # 的 ALLOWED_CHAT_IDS 并重新部署，再邀请 bot。顺序反了 bot 会秒退。
 AUTO_LEAVE_UNSUPPORTED = "true"
+# 老账号豁免：user id 小于此值的新成员跳过处理（不禁言、不发验证消息）。
+# 代码侧没有默认值：未设置 / 0 / 非法 → 功能不生效（所有新成员都处理）。
+SKIP_USER_ID_BELOW = "2000000000"
 
 # -------------------------------------------------------------------
 # secrets（绝不进版本库，逐个 wrangler secret put）

@@ -1,7 +1,11 @@
 name = "forgiver-v3"
 main = "src/index.ts"
 compatibility_date = "2025-01-01"
-workers_dev = true
+# 关掉 workers.dev 子域：验证页只应从自定义域名进（那边有 5 秒盾），
+# 且 *.workers.dev 套不上 WAF / 限流 / Security Level。
+# 必须写在文件里 —— 只在面板上关，下次部署会被这里覆盖回去。
+workers_dev = false
+preview_urls = false
 
 # -------------------------------------------------------------------
 # 自定义域名 —— 必须在自己的 zone 里，否则套不上 zone 级安全功能
