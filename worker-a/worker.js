@@ -5,6 +5,12 @@ const TTL = /* @__PURE__ */ __name((env) => {
   const n = Number(env.VERIFY_TTL_SECONDS || "900");
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 900;
 }, "TTL");
+const SKIP_BELOW = /* @__PURE__ */ __name((env) => {
+  const raw = env.SKIP_USER_ID_BELOW;
+  if (raw === void 0 || raw === null || String(raw).trim() === "") return Infinity;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity;
+}, "SKIP_BELOW");
 function allowedChats(env) {
   const out = /* @__PURE__ */ new Set();
   for (const rawLine of String(env.ALLOWED_CHAT_IDS ?? "").split("\n")) {
@@ -173,8 +179,10 @@ async function admitMembers(env, chat, members) {
   if (members.length === 0) return;
   if (!allowedChats(env).has(String(chat.id))) return;
   const groupTitle = chat.title;
+  const skipBelow = SKIP_BELOW(env);
   for (const member of members) {
     if (member.is_bot) continue;
+    if (typeof member.id === "number" && member.id < skipBelow) continue;
     await mute(env, chat.id, member.id);
     const url = await issueLink(env, chat.id, member.id, groupTitle);
     const minutes = Math.round(TTL(env) / 60);

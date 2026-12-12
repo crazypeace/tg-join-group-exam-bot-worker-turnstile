@@ -23,6 +23,13 @@ export interface Env {
   VERIFY_TTL_SECONDS: string;
   /** 设成 "false" 可关闭「非白名单群自动退群」。不设 = 开启 */
   AUTO_LEAVE_UNSUPPORTED: string;
+  /**
+   * 老账号豁免：user id 小于此值的新成员跳过处理（不禁言、不发验证消息）。
+   * Telegram 的 user id 按注册顺序递增、不可自选，所以「id 小」=「注册早」。
+   * 判定是严格的「<」：恰好等于该值的账号仍会被处理。
+   * 没有默认值：未设置 / 0 / 非法值 → 功能不生效（所有新成员都处理）。
+   */
+  SKIP_USER_ID_BELOW: string;
 }
 
 const enc = new TextEncoder();
@@ -30,6 +37,18 @@ const enc = new TextEncoder();
 const TTL = (env: Env): number => {
   const n = Number(env.VERIFY_TTL_SECONDS || "900");
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 900;
+};
+
+/**
+ * 老账号豁免阈值。
+ * 返回 Infinity 表示功能不生效（谁都不跳），避免「默认 2e9 → 几乎所有人都被跳
+ * 过 = 基本不禁言」这个比关掉功能更危险的退化。
+ */
+const SKIP_BELOW = (env: Env): number => {
+  const raw = env.SKIP_USER_ID_BELOW;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return Infinity;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity;
 };
 
 function allowedChats(env: Env): Set<string> {
@@ -302,8 +321,10 @@ async function admitMembers(env: Env, chat: any, members: any[]) {
   // 多群场景：群名会进签名 payload，供验证页向用户确认"这是哪个群"
   const groupTitle: string | undefined = chat.title;
 
+  const skipBelow = SKIP_BELOW(env);
   for (const member of members) {
     if (member.is_bot) continue;
+    if (typeof member.id === "number" && member.id < skipBelow) continue;
 
     await mute(env, chat.id, member.id);
 
