@@ -14,7 +14,6 @@ WORKER_B_URL = "https://forgiver.luedong.indevs.in"
 # 群 id 白名单，只对这些群发链接
 # 分隔：逗号 / 空格 / 换行均可，也允许 # 开头的注释行
 ALLOWED_CHAT_IDS = """
--1003038153705
 -1004380017201
 -1001517821953
 -1001161174838
@@ -28,7 +27,7 @@ VERIFY_TTL_SECONDS = "900"
 AUTO_LEAVE_UNSUPPORTED = "true"
 # 老账号豁免：user id 小于此值的新成员跳过处理（不禁言、不发验证消息）。
 # 代码侧没有默认值：未设置 / 0 / 非法 → 功能不生效（所有新成员都处理）。
-SKIP_USER_ID_BELOW = "2000000000"
+SKIP_USER_ID_BELOW = "0"
 
 # -------------------------------------------------------------------
 # secrets（绝不进版本库，逐个 wrangler secret put）
