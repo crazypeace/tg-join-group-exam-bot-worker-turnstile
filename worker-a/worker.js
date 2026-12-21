@@ -7,9 +7,9 @@ const TTL = /* @__PURE__ */ __name((env) => {
 }, "TTL");
 const SKIP_BELOW = /* @__PURE__ */ __name((env) => {
   const raw = env.SKIP_USER_ID_BELOW;
-  if (raw === void 0 || raw === null || String(raw).trim() === "") return Infinity;
+  if (raw === void 0 || raw === null || String(raw).trim() === "") return 0;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }, "SKIP_BELOW");
 function allowedChats(env) {
   const out = /* @__PURE__ */ new Set();

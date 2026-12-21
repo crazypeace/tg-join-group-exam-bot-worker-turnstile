@@ -41,14 +41,16 @@ const TTL = (env: Env): number => {
 
 /**
  * 老账号豁免阈值。
- * 返回 Infinity 表示功能不生效（谁都不跳），避免「默认 2e9 → 几乎所有人都被跳
- * 过 = 基本不禁言」这个比关掉功能更危险的退化。
+ * 返回 0 表示功能关闭：下面 `id < skipBelow` 判断恒假 → 无人被跳过 → 所有新成员都处理。
+ *
+ * 不能返回 Infinity！`member.id < Infinity` 恒真 → 把所有人都 continue 掉，
+ * 入群流程（禁言 + 发验证链接）整体失效。这就是「设 0 / 设为空 → 不触发验证」的根因。
  */
 const SKIP_BELOW = (env: Env): number => {
   const raw = env.SKIP_USER_ID_BELOW;
-  if (raw === undefined || raw === null || String(raw).trim() === "") return Infinity;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return 0;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : Infinity;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
 
 function allowedChats(env: Env): Set<string> {
